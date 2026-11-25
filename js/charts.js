@@ -73,7 +73,10 @@ function drawTimeLabels(svg, tt, xOf, width, height) {
     svg.setAttribute("height", height + extra);
     svg.setAttribute("viewBox", `0 0 ${width} ${height + extra}`);
   };
-  const cls = (t) => (new Date(t).getUTCDay() === 1 ? "tick small monday" : "tick small");
+  const cls = (t) => {
+    const wd = new Date(t).getUTCDay();
+    return wd === 1 ? "tick small monday" : wd === 0 || wd === 6 ? "tick small weekend" : "tick small";
+  };
   if (tt.twoLine) {
     grow(12);
     for (const t of tt.ticks) {
@@ -119,11 +122,22 @@ function drawTimeLabels(svg, tt, xOf, width, height) {
 
 /**
  * Vertical lines along the time axis: one per day while days are at least 8 px apart (Mondays a
- * little stronger), else one per week (Mondays), else one per month start.
+ * little stronger), else one per week (Mondays), else one per month start. Weekends get a shaded band.
  */
-function dayGrid(svg, t0, t1, x, height) {
+function dayGrid(svg, t0, t1, x, height, width) {
   const perDay = (x(t1) - x(t0)) / ((t1 - t0) / DAY || 1);
   const line = (t, cls) => svgEl("line", { x1: x(t), x2: x(t), y1: PAD.top, y2: height - PAD.bottom, class: cls }, svg);
+  // weekends (Sat + Sun) as a shaded band behind the data, while days are wide enough to tell apart;
+  // each day spans half a day either side of its line (columns are centered on it)
+  if (perDay >= 3) {
+    const left = PAD.left, right = width - PAD.right;
+    for (let t = t0; t <= t1; t += DAY) {
+      const wd = new Date(t).getUTCDay();
+      if (wd !== 6 && !(wd === 0 && t === t0)) continue; // a Saturday, or a Sunday that opens the range
+      const a = Math.max(left, x(t - DAY / 2)), b = Math.min(right, x(t + (wd === 6 ? 1.5 : 0.5) * DAY));
+      if (b > a) svgEl("rect", { x: a, y: PAD.top, width: b - a, height: height - PAD.top - PAD.bottom, class: "weekend" }, svg);
+    }
+  }
   if (perDay >= 8) {
     for (let t = t0; t <= t1; t += DAY) line(t, new Date(t).getUTCDay() === 1 ? "grid" : "grid day");
   } else if (perDay * 7 >= 8) {
@@ -287,7 +301,7 @@ export function lineChart(container, points, opts) {
   if (vals.length) yAxis(svg, ticks, y, PAD.left, width - PAD.right, opts.tickFormat ?? fmt);
   else yAxis(svg, opts.ticks ? ticks : [], y, PAD.left, width - PAD.right, opts.tickFormat ?? fmt);
   drawGaps(svg, opts.gaps, x, width, height);
-  dayGrid(svg, t0, t1, x, height);
+  dayGrid(svg, t0, t1, x, height, width);
   drawMarks(svg, opts.marks, x, width, height);
   drawTimeLabels(svg, timeTicks(t0, t1, width - PAD.left - PAD.right), x, width, height);
 
@@ -635,7 +649,7 @@ export function dotChart(container, series, opts = {}) {
   const y = (v) => PAD.top + (1 - (v - lo) / (hi - lo || 1)) * (height - PAD.top - PAD.bottom);
   const fmt = opts.format ?? ((v) => `${Math.round(v)}`);
   yAxis(svg, ticks, y, PAD.left, width - PAD.right, fmt);
-  dayGrid(svg, t0, t1, x, height);
+  dayGrid(svg, t0, t1, x, height, width);
   drawTimeLabels(svg, timeTicks(t0, t1, width - PAD.left - PAD.right), x, width, height);
   if (opts.zero && lo < 0 && hi > 0) svgEl("line", { x1: PAD.left, x2: width - PAD.right, y1: y(0), y2: y(0), class: "mark" }, svg);
   for (const s of series) {

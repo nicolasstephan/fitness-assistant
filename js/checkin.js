@@ -1,4 +1,4 @@
-// Daily check-in: alcohol, late caffeine, stress, perceived fitness, body weight.
+// Daily check-in: alcohol, late caffeine, stress, perceived fitness, perceived happiness, body weight.
 // Stored as journal.json in the private data repo:
 //   { version, days: { "YYYY-MM-DD": entry }, supplements: { versions } }   (see supplements.js)
 import { lineChart } from "./charts.js";
@@ -16,6 +16,8 @@ const fmtDate = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString(undef
 
 // Perceived fitness: how well and active you feel (brain fog and tiredness low, active and motivated high)
 const FITNESS_ANCHORS = { 1: "1 · Brain fog, exhausted", 2: "2 · Tired, sluggish", 3: "3 · Normal", 4: "4 · Good, active", 5: "5 · Sharp, motivated" };
+// Perceived happiness: overall mood of the day
+const HAPPINESS_ANCHORS = { 1: "1 · Very unhappy, low", 2: "2 · Down, flat", 3: "3 · Neutral", 4: "4 · Content, good mood", 5: "5 · Very happy" };
 
 // ---------- data
 
@@ -23,7 +25,7 @@ function normalizeEntry(e) {
   if (!e || typeof e !== "object") return null;
   const out = {};
   for (const k of ["alcohol", "lateCaffeine"]) if (typeof e[k] === "boolean") out[k] = e[k];
-  for (const k of ["stress", "fitness"]) if (Number.isInteger(e[k]) && e[k] >= 1 && e[k] <= 5) out[k] = e[k];
+  for (const k of ["stress", "fitness", "happiness"]) if (Number.isInteger(e[k]) && e[k] >= 1 && e[k] <= 5) out[k] = e[k];
   if (Number.isFinite(e.weightKg) && e.weightKg > 20 && e.weightKg < 400) out.weightKg = Math.round(e.weightKg * 10) / 10;
   if (Array.isArray(e.skipped)) {
     const skipped = [...new Set(e.skipped.filter((n) => typeof n === "string" && n.trim()))];
@@ -139,6 +141,7 @@ export class CheckinView {
       b.setAttribute("aria-pressed", e[b.dataset.field] === v);
     });
     r.querySelector("#fitness-anchor").textContent = FITNESS_ANCHORS[e.fitness] ?? "How well and active do you feel?";
+    r.querySelector("#happiness-anchor").textContent = HAPPINESS_ANCHORS[e.happiness] ?? "How happy do you feel today?";
     const weight = r.querySelector("#checkin-weight");
     if (document.activeElement !== weight) weight.value = e.weightKg ?? "";
     this.renderSupplements(e);
@@ -173,7 +176,7 @@ export class CheckinView {
     );
   }
 
-  /** Last 30 days: weight (with 7-day average), stress and perceived fitness. */
+  /** Last 30 days: weight (with 7-day average), stress, perceived fitness and happiness. */
   renderCharts() {
     if (this.root.hidden) return;
     const days = this.getJournal().days;
@@ -191,6 +194,7 @@ export class CheckinView {
     this.chart("#checkin-weight-chart", weight, { color, describe, unit: "kg", format: (v) => v.toFixed(1), smooth: { points: weightAvg, label: "7-day average" }, baseLabel: "that day" });
     this.chart("#checkin-stress-chart", series((e) => e?.stress), { color, describe, ticks: [1, 2, 3, 4, 5], format: (v) => `${Math.round(v)}` });
     this.chart("#checkin-fitness-chart", series((e) => e?.fitness), { color, describe, ticks: [1, 2, 3, 4, 5], format: (v) => `${Math.round(v)}` });
+    this.chart("#checkin-happiness-chart", series((e) => e?.happiness), { color, describe, ticks: [1, 2, 3, 4, 5], format: (v) => `${Math.round(v)}` });
 
     const answered = dates.filter((d) => days[d]?.alcohol != null);
     this.root.querySelector("#checkin-alcohol-summary").textContent = answered.length

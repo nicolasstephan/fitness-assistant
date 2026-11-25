@@ -227,6 +227,12 @@
             </div>
           </div>
           <div class="checkin-q">
+            <span>Perceived happiness <small id="happiness-anchor">How happy do you feel today?</small></span>
+            <div class="seg">
+              <button data-field="happiness" data-value="1" title="Very unhappy, low">1</button><button data-field="happiness" data-value="2" title="Down, flat">2</button><button data-field="happiness" data-value="3" title="Neutral">3</button><button data-field="happiness" data-value="4" title="Content, good mood">4</button><button data-field="happiness" data-value="5" title="Very happy">5</button>
+            </div>
+          </div>
+          <div class="checkin-q">
             <label for="checkin-weight">Body weight <small>kg, morning</small></label>
             <input id="checkin-weight" type="text" inputmode="decimal" maxlength="6" autocomplete="off" placeholder="–">
           </div>
@@ -245,6 +251,7 @@
           <div class="checkin-chart" hidden><h4>Body weight</h4><div id="checkin-weight-chart"></div></div>
           <div class="checkin-chart" hidden><h4>Stress</h4><div id="checkin-stress-chart"></div></div>
           <div class="checkin-chart" hidden><h4>Perceived fitness</h4><div id="checkin-fitness-chart"></div></div>
+          <div class="checkin-chart" hidden><h4>Perceived happiness</h4><div id="checkin-happiness-chart"></div></div>
     </div>
   </main>
 
