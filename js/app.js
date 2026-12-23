@@ -17,6 +17,7 @@ import { SupplementDialog } from "./supplements.js";
 import { checkForUpdate } from "./update-check.js";
 import { runPolarSync } from "./polar-sync.js";
 import { getThemeMode, setThemeMode, getStyle, setStyle, STYLES } from "./theme.js";
+import { initSuggestions } from "./suggestions.js";
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -778,6 +779,8 @@ const recoverCharts = new RecoverCharts($("#recover-charts"), {
 // ---------- sync settings dialog
 
 const dialog = $("#sync-dialog");
+const suggestions = initSuggestions({ app: "fitness-assistant", config: () => readLocal(SYNC_KEY, null) });
+suggestions.mount($("#suggest"));
 
 function openSyncDialog() {
   const cfg = readLocal(SYNC_KEY, null);
@@ -785,6 +788,7 @@ function openSyncDialog() {
   dialog.querySelector("[name=token]").value = cfg?.token ?? "";
   $("#sync-disconnect").hidden = !cfg;
   $("#sync-error").textContent = "";
+  suggestions.refresh();
   dialog.showModal();
 }
 
