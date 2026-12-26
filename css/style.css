@@ -486,11 +486,20 @@ dialog select { padding: 8px 6px; border: 1px solid var(--border); border-radius
 .plan-row label { margin-top: 0; }
 .plan-row select { width: 100%; min-width: 0; }
 .plan-set-row { display: grid; grid-template-columns: 48px 1fr 1fr 28px; gap: 8px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--muted); }
-.plan-set-row label { flex-direction: row; align-items: center; gap: 6px; margin: 0; }
-.plan-set-row input { width: 70px; }
+.plan-set-row label { flex-direction: row; align-items: center; gap: 6px; margin: 0; min-width: 0; }
+.plan-set-row input { flex: 0 1 70px; width: 70px; min-width: 0; }
 .plan-set-row .icon-btn { width: 26px; height: 26px; font-size: 14px; }
 .plan-row [data-add-set] { margin-top: 8px; }
-#plan-add { margin-top: 10px; }
+#plan-add, #workout-edit-add { margin-top: 10px; }
+/* the heading takes the focus, so the phone keyboard stays closed */
+dialog h2[autofocus] { outline: none; }
+/* editor of a finished workout: date, start and end in one row, the date on its own row on a phone */
+.workout-edit-when { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 0 8px; }
+.workout-edit-when input { width: 100%; min-width: 0; }
+@media (max-width: 520px) {
+  .workout-edit-when { grid-template-columns: 1fr 1fr; }
+  .workout-edit-when label:first-child { grid-column: 1 / -1; }
+}
 
 .credits a { color: inherit; }
 dialog h3.dialog-h { margin: 16px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }

@@ -313,6 +313,27 @@
     </form>
   </dialog>
 
+  <dialog id="workout-edit-dialog" class="plan-dialog">
+    <form>
+      <h2 tabindex="-1" autofocus>Edit workout</h2>
+      <label>Name<input name="workout-name" maxlength="60" placeholder="Free workout" autocomplete="off"></label>
+      <div class="workout-edit-when">
+        <label>Date<input name="date" type="date" required></label>
+        <label>Start<input name="time" type="time" required></label>
+        <label>End<input name="endTime" type="time" required></label>
+      </div>
+      <p id="workout-edit-duration" class="hint"></p>
+      <div id="workout-edit-rows"></div>
+      <button type="button" id="workout-edit-add" class="ghost small">+ Add exercise</button>
+      <p id="workout-edit-error" class="sync-error" role="status"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" id="workout-edit-cancel" class="ghost">Cancel</button>
+        <button type="submit" class="primary-btn">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="activity-dialog">
     <form>
       <h2 id="activity-dialog-title">Log activity</h2>

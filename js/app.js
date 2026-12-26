@@ -695,7 +695,7 @@ const getTracker = () => health.doc ? {
   workouts: health.trackerWorkouts().map((w) => ({ ...w, source: TRACKER_NAMES[w.source ?? health.doc.source] ?? w.source })),
 } : null;
 
-const workoutView = new WorkoutView($("#exercises-tab"), $("#plan-dialog"), {
+const workoutView = new WorkoutView($("#exercises-tab"), $("#plan-dialog"), $("#workout-edit-dialog"), {
   getLog: () => trainingLog.doc,
   saveLog: (doc) => trainingLog.update(doc),
   exerciseById,

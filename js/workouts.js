@@ -8,6 +8,7 @@ import { suggestNextPlan, VOLUME_TARGET } from "./volume.js";
 import { groupById } from "./data/muscle-groups.js";
 
 const MIN = 60000;
+const DAY = 86400000;
 const toMs = (local) => Date.parse(`${local}:00Z`); // local wall-clock times, compared consistently as "UTC"
 const fmtDuration = (ms) => {
   const m = Math.max(0, Math.round(ms / MIN));
@@ -62,13 +63,13 @@ function withoutWorkout(log, id) {
 export class WorkoutView {
   /**
    * root: the exercises tab (contains #workout-bar, #workout-plans, #exercise-history).
-   * planDialog: the plan editor <dialog>. getLog/saveLog: the training log doc. exerciseById: catalog.
+   * planDialog: the plan editor <dialog>. editDialog: the editor of a finished workout (History ✎). getLog/saveLog: the training log doc. exerciseById: catalog.
    * getMine(): ids of "my exercises" (listed first in the plan editor).
    * getTracker(): { source, workouts } or null. onShowMuscles(workoutId): highlight a workout on the model.
    * onSelectPlan(planId | null): a plan was tapped (or tapped again to clear): show the muscles it will train.
    */
-  constructor(root, planDialog, { getLog, saveLog, exerciseById, getMine, getTracker, onShowMuscles, onSelectPlan }) {
-    Object.assign(this, { root, planDialog, getLog, saveLog, exerciseById, getMine, getTracker, onShowMuscles, onSelectPlan });
+  constructor(root, planDialog, editDialog, { getLog, saveLog, exerciseById, getMine, getTracker, onShowMuscles, onSelectPlan }) {
+    Object.assign(this, { root, planDialog, editDialog, getLog, saveLog, exerciseById, getMine, getTracker, onShowMuscles, onSelectPlan });
     this.timer = null;
     this.editingPlan = null;
     this.selectedPlan = null; // plan whose muscles are shown on the model
@@ -80,6 +81,7 @@ export class WorkoutView {
       if (row?.querySelector("[data-tick]")?.getAttribute("aria-pressed") === "true") this.saveSet(row, true);
     });
     this.setupPlanDialog();
+    this.setupEditDialog();
   }
 
   /** Select a plan (null clears); the app colors the muscles it will train. */
@@ -94,7 +96,7 @@ export class WorkoutView {
 
   onClick(e) {
     // buttons inside a plan row match before the row itself (closest = nearest)
-    const t = e.target.closest("[data-workout],[data-tick],[data-start-plan],[data-edit-plan],[data-show-workout],[data-delete-workout],[data-select-plan]");
+    const t = e.target.closest("[data-workout],[data-tick],[data-start-plan],[data-edit-plan],[data-show-workout],[data-edit-workout],[data-delete-workout],[data-select-plan]");
     if (!t) return;
     const log = this.getLog();
     const running = activeWorkout(log);
@@ -105,6 +107,7 @@ export class WorkoutView {
     if (t.dataset.startPlan !== undefined && !running) return this.start(log, t.dataset.startPlan || null);
     if (t.dataset.editPlan !== undefined) return this.openPlan(t.dataset.editPlan || null);
     if (t.dataset.showWorkout) return this.onShowMuscles(t.dataset.showWorkout);
+    if (t.dataset.editWorkout) return this.openEdit(t.dataset.editWorkout);
     if (t.dataset.deleteWorkout) {
       if (confirm("Delete this workout? Its exercises stay in your log.")) this.saveLog(withoutWorkout(log, t.dataset.deleteWorkout));
       return;
@@ -158,10 +161,8 @@ export class WorkoutView {
 
   // ---------- plan editor
 
-  setupPlanDialog() {
-    const d = this.planDialog;
-    const rows = d.querySelector("#plan-rows");
-    d.querySelector("#plan-add").addEventListener("click", () => this.addPlanRow({}));
+  /** Remove / + Set buttons of a list of exercise rows (plan editor and workout editor). */
+  setupExerciseRows(rows) {
     rows.addEventListener("click", (e) => {
       const t = e.target;
       if (t.closest("[data-remove-item]")) t.closest(".plan-row").remove();
@@ -176,6 +177,13 @@ export class WorkoutView {
         this.renumberSets(list);
       }
     });
+  }
+
+  setupPlanDialog() {
+    const d = this.planDialog;
+    const rows = d.querySelector("#plan-rows");
+    this.setupExerciseRows(rows);
+    d.querySelector("#plan-add").addEventListener("click", () => this.addPlanRow(rows, {}));
     d.querySelector("#plan-cancel").addEventListener("click", () => d.close());
     d.querySelector("#plan-delete").addEventListener("click", () => {
       if (!this.editingPlan || !confirm(`Delete the plan "${this.editingPlan.name}"? Past workouts stay.`)) return;
@@ -211,32 +219,35 @@ export class WorkoutView {
     d.querySelector("#plan-rows").replaceChildren();
     const three = () => [0, 1, 2].map(() => ({ reps: 10, kg: 0 }));
     const items = this.editingPlan?.items ?? this.getMine().slice(0, 3).map((exercise) => ({ exercise, sets: three() }));
-    (items.length ? items : [{}]).forEach((it) => this.addPlanRow(it));
+    (items.length ? items : [{}]).forEach((it) => this.addPlanRow(d.querySelector("#plan-rows"), it));
     d.showModal();
   }
 
-  addPlanRow({ exercise = this.getMine()[0] ?? "push_up", sets = [0, 1, 2].map(() => ({ reps: 10, kg: 0 })) }) {
+  /** One exercise with its sets; id: the logged session it edits (workout editor only). */
+  addPlanRow(rows, { id, exercise = this.getMine()[0] ?? "push_up", sets = [0, 1, 2].map(() => ({ reps: 10, kg: 0 })) }) {
     const mine = this.getMine();
     const all = [...this.exerciseById.values()];
     const option = (ex) => el("option", { value: ex.id, selected: ex.id === exercise, textContent: ex.name });
     const select = el("select", { name: "exercise" },
+      // logged under an exercise the catalog no longer has: keep it
+      ...(this.exerciseById.has(exercise) ? [] : [option({ id: exercise, name: exercise })]),
       ...(mine.length ? [el("optgroup", { label: "My exercises" }, ...mine.map((id) => option(this.exerciseById.get(id))))] : []),
       el("optgroup", { label: "All exercises" }, ...all.filter((ex) => !mine.includes(ex.id)).map(option)));
     const list = el("div", { className: "plan-set-rows" });
-    const row = el("div", { className: "plan-row" },
+    const row = el("div", { className: "plan-row", dataset: id ? { session: id } : {} },
       el("div", { className: "plan-row-head" },
         el("label", {}, "Exercise", select),
         el("button", { type: "button", className: "icon-btn", dataset: { removeItem: "" }, ariaLabel: "Remove exercise", textContent: "×" })),
       list,
       el("button", { type: "button", className: "ghost small", dataset: { addSet: "" }, textContent: "+ Set" }));
     sets.forEach((s) => this.addSetRow(list, s));
-    this.planDialog.querySelector("#plan-rows").appendChild(row);
+    rows.appendChild(row);
   }
 
-  addSetRow(list, { reps = 10, kg = 0 }) {
+  addSetRow(list, { reps = 10, kg = 0, i }) {
     // maxlength: ignored by browsers for number inputs, but keeps password managers (KeePassXC) from taking groups of them for one-time-code boxes
     const num = (name, value, attrs) => el("input", { name, type: attrs.inputMode === "decimal" ? "text" : "number", maxLength: 6, value: value || "", ...attrs });
-    list.appendChild(el("div", { className: "plan-set-row" },
+    list.appendChild(el("div", { className: "plan-set-row", dataset: i === undefined ? {} : { i: String(i) } },
       el("span", { className: "set-no" }),
       el("label", {}, num("reps", reps, { min: 1, step: 1, inputMode: "numeric", required: true, ariaLabel: "Reps" }), " reps"),
       el("label", {}, num("kg", kg, { min: 0, step: 0.5, inputMode: "decimal", placeholder: "–", ariaLabel: "kg" }), " kg"),
@@ -246,6 +257,90 @@ export class WorkoutView {
 
   renumberSets(list) {
     [...list.children].forEach((r, i) => (r.querySelector(".set-no").textContent = `Set ${i + 1}`));
+  }
+
+  // ---------- editor of a finished workout (name, day, times, exercises and sets)
+
+  /** Start and end from the editor's fields; an end before the start means the next day. Null while incomplete. */
+  editTimes() {
+    const v = (name) => this.editDialog.querySelector(`[name=${name}]`).value;
+    if (!v("date") || !v("time") || !v("endTime")) return null;
+    const start = `${v("date")}T${v("time")}`;
+    let end = toMs(`${v("date")}T${v("endTime")}`);
+    if (end < toMs(start)) end += DAY;
+    return { start, end: new Date(end).toISOString().slice(0, 16) };
+  }
+
+  showEditDuration() {
+    const t = this.editTimes();
+    this.editDialog.querySelector("#workout-edit-duration").textContent = t ? `Duration: ${fmtDuration(toMs(t.end) - toMs(t.start))}` : "";
+  }
+
+  setupEditDialog() {
+    const d = this.editDialog;
+    const rows = d.querySelector("#workout-edit-rows");
+    const form = d.querySelector("form");
+    this.setupExerciseRows(rows);
+    d.querySelector("#workout-edit-add").addEventListener("click", () => this.addPlanRow(rows, {}));
+    d.querySelector("#workout-edit-cancel").addEventListener("click", () => d.close());
+    form.addEventListener("input", () => this.showEditDuration());
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const error = d.querySelector("#workout-edit-error");
+      const times = this.editTimes();
+      if (!times) return void (error.textContent = "Enter date, start and end time.");
+      if (times.start > localNow()) return void (error.textContent = "The start can't be in the future.");
+      const badKg = [...rows.querySelectorAll("[name=kg]")].find((f) => f.value.trim() && !(Number(f.value) >= 0));
+      if (badKg) {
+        error.textContent = `"${badKg.value}" is not a weight in kg.`;
+        return badKg.focus();
+      }
+      const log = this.getLog();
+      const { id, sessionIds } = this.editing;
+      const old = log.workouts.find((w) => w.id === id);
+      if (!old) return void (error.textContent = "This workout was deleted on another device.");
+      const { name: _, ...rest } = old; // an empty name is dropped ("Free workout")
+      const date = times.start.slice(0, 10);
+      const sessions = [...rows.querySelectorAll(".plan-row")].map((r) => {
+        const before = log.sessions.find((s) => s.id === r.dataset.session);
+        return {
+          time: times.start.slice(11), ...before, id: before?.id ?? newId(), date, workoutId: id,
+          exercise: r.querySelector("[name=exercise]").value,
+          sets: [...r.querySelectorAll(".plan-set-row")].map((s) => ({
+            reps: s.querySelector("[name=reps]").value, kg: s.querySelector("[name=kg]").value,
+            ...(s.dataset.i === undefined ? {} : { i: Number(s.dataset.i) }),
+          })),
+        };
+      });
+      this.saveLog(normalizeLog({
+        ...log,
+        workouts: log.workouts.map((w) => (w.id === id ? { ...rest, ...times, name: d.querySelector("[name=workout-name]").value } : w)),
+        // only the exercises the editor showed are replaced
+        sessions: [...log.sessions.filter((s) => !sessionIds.has(s.id)), ...sessions],
+      }));
+      d.close();
+    });
+  }
+
+  openEdit(id) {
+    const log = this.getLog();
+    const w = log.workouts.find((x) => x.id === id && x.end);
+    if (!w) return;
+    const d = this.editDialog;
+    const sessions = log.sessions.filter((s) => s.workoutId === id);
+    this.editing = { id, sessionIds: new Set(sessions.map((s) => s.id)) };
+    const set = (name, value) => (d.querySelector(`[name=${name}]`).value = value);
+    set("workout-name", w.name ?? "");
+    set("date", w.start.slice(0, 10));
+    set("time", w.start.slice(11));
+    set("endTime", w.end.slice(11));
+    d.querySelector("#workout-edit-error").textContent = "";
+    const rows = d.querySelector("#workout-edit-rows");
+    rows.replaceChildren();
+    sessions.forEach((s) => this.addPlanRow(rows, s));
+    this.showEditDuration();
+    d.showModal();
+    d.scrollTop = 0;
   }
 
   // ---------- rendering
@@ -442,6 +537,7 @@ export class WorkoutView {
         }
         return el("li", { dataset: { start: w.start } }, text,
           el("button", { type: "button", className: "ghost small", dataset: { showWorkout: w.id }, textContent: "Muscles" }),
+          el("button", { type: "button", className: "icon-btn", dataset: { editWorkout: w.id }, ariaLabel: "Edit workout", title: "Edit times and sets", textContent: "✎" }),
           el("button", { type: "button", className: "icon-btn", dataset: { deleteWorkout: w.id }, ariaLabel: "Delete workout", textContent: "×" }));
       }),
       all.length);
