@@ -52,7 +52,8 @@ REDIRECT = "http://localhost:5000/oauth2_callback"
 
 
 def git(*args, check=True):
-    return subprocess.run(["git", "-C", str(DATA_REPO), *args], check=check, capture_output=True, text=True)
+    return subprocess.run(["git", "-C", str(DATA_REPO), *args], check=check, capture_output=True, text=True,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # runs under pythonw: no git windows
 
 
 def load_cred():
